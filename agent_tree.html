@@ -1,0 +1,358 @@
+<title>Agent Org Tree</title>
+<meta name="description" content="Every OpenClaw agent, who they report to, what they're for, and where they sit in the trade-decision flow.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+  :root{
+    --bg:#f4f6f8; --surface:#ffffff; --surface-2:#eef1f4;
+    --border:#d7dee4; --line:#b9c4cd;
+    --text:#101820; --text-muted:#5b6b78; --text-faint:#8996a2;
+    --accent:#0f766e; --accent-soft:#ccfbf1; --accent-ink:#0f766e;
+    --ceo:#7c3aed; --ceo-soft:#f1e9fe;
+    --vp:#0f766e; --vp-soft:#e3f7f4;
+    --mgr:#2563eb; --mgr-soft:#e6efff;
+    --spec:#b45309; --spec-soft:#fdf1de;
+    --shadow: 0 1px 2px rgba(16,24,32,.06), 0 8px 20px -12px rgba(16,24,32,.14);
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#0c1116; --surface:#131a21; --surface-2:#182029;
+      --border:#26323d; --line:#3a4854;
+      --text:#e7edf2; --text-muted:#93a2ae; --text-faint:#6b7a86;
+      --accent:#2dd4bf; --accent-soft:#0f2e2b; --accent-ink:#5eead4;
+      --ceo:#c4b5fd; --ceo-soft:#241a3d;
+      --vp:#2dd4bf; --vp-soft:#0f2e2b;
+      --mgr:#60a5fa; --mgr-soft:#12233a;
+      --spec:#fbbf24; --spec-soft:#332406;
+      --shadow: 0 1px 2px rgba(0,0,0,.4), 0 12px 28px -16px rgba(0,0,0,.6);
+    }
+  }
+  :root[data-theme="dark"]{
+    --bg:#0c1116; --surface:#131a21; --surface-2:#182029;
+    --border:#26323d; --line:#3a4854;
+    --text:#e7edf2; --text-muted:#93a2ae; --text-faint:#6b7a86;
+    --accent:#2dd4bf; --accent-soft:#0f2e2b; --accent-ink:#5eead4;
+    --ceo:#c4b5fd; --ceo-soft:#241a3d;
+    --vp:#2dd4bf; --vp-soft:#0f2e2b;
+    --mgr:#60a5fa; --mgr-soft:#12233a;
+    --spec:#fbbf24; --spec-soft:#332406;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 12px 28px -16px rgba(0,0,0,.6);
+  }
+
+  *{box-sizing:border-box}
+  body{
+    background:var(--bg); color:var(--text);
+    font-family:"IBM Plex Sans",system-ui,-apple-system,sans-serif;
+    padding-inline:18px; padding-block:28px 60px;
+    -webkit-font-smoothing:antialiased;
+  }
+  .mono{ font-family:"IBM Plex Mono",ui-monospace,monospace; }
+  .wrap{ max-width:1320px; margin-inline:auto; }
+
+  header{ margin-bottom:26px; max-width:800px; }
+  .eyebrow{
+    font-family:"IBM Plex Mono",monospace; font-size:12px; letter-spacing:.09em;
+    text-transform:uppercase; color:var(--accent-ink); margin:0 0 10px;
+    display:flex; align-items:center; gap:8px;
+  }
+  .eyebrow::before{ content:""; width:7px; height:7px; border-radius:50%; background:var(--accent); display:inline-block; }
+  h1{ font-size:clamp(24px,3.6vw,32px); line-height:1.15; margin:0 0 8px; text-wrap:balance; font-weight:700; letter-spacing:-.01em; }
+  header p{ color:var(--text-muted); margin:0; font-size:14.5px; line-height:1.55; }
+
+  .keybar{
+    display:flex; flex-wrap:wrap; gap:16px 22px; margin-top:18px;
+    padding:13px 16px; background:var(--surface); border:1px solid var(--border);
+    border-radius:10px; font-size:12px; color:var(--text-muted);
+  }
+  .keybar .grp{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .keybar .grp b{ color:var(--text); font-weight:600; font-size:11.5px; text-transform:uppercase; letter-spacing:.04em; margin-right:2px; }
+  .lvl-dot{ display:inline-flex; align-items:center; gap:5px; white-space:nowrap; }
+  .dot{ width:9px; height:9px; border-radius:50%; flex:none; }
+  .flow-chip-demo{
+    font-family:"IBM Plex Mono",monospace; font-size:10px; font-weight:600; color:#fff; background:var(--accent);
+    width:16px; height:16px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center;
+  }
+
+  /* ---- tree ---- */
+  .tree-scroll{ overflow-x:auto; padding-bottom:10px; margin-top:8px; }
+  .tree{ display:flex; justify-content:center; min-width:max-content; padding-inline:20px; }
+  ul.branch{ display:flex; padding-top:28px; position:relative; list-style:none; margin:0; padding-left:0; }
+  ul.branch.root{ padding-top:0; }
+  ul.branch > li{ position:relative; padding:28px 14px 0; display:flex; flex-direction:column; align-items:center; }
+  ul.branch.root > li{ padding-top:0; }
+
+  /* connector lines (classic CSS org-chart pattern) */
+  ul.branch > li::before{
+    content:""; position:absolute; top:0; left:50%; width:2px; height:28px; background:var(--line);
+  }
+  ul.branch.root > li::before{ display:none; }
+  ul.branch > li::after{
+    content:""; position:absolute; top:28px; left:0; right:0; height:2px; background:var(--line);
+  }
+  ul.branch > li:first-child::after{ left:50%; }
+  ul.branch > li:last-child::after{ right:50%; }
+  ul.branch > li:only-child::after{ display:none; }
+  ul.branch > li:only-child::before{ display:none; }
+
+  .node{
+    background:var(--surface); border:1px solid var(--border); border-radius:11px;
+    box-shadow:var(--shadow); width:198px; padding:12px 13px 13px; text-align:left;
+    position:relative;
+  }
+  .node-top{ display:flex; align-items:flex-start; justify-content:space-between; gap:6px; margin-bottom:5px; }
+  .node-name{ font-weight:600; font-size:13.5px; line-height:1.25; letter-spacing:-.003em; }
+  .lvl-badge{
+    font-family:"IBM Plex Mono",monospace; font-size:9px; text-transform:uppercase; letter-spacing:.04em;
+    padding:2px 6px; border-radius:5px; flex:none; font-weight:600;
+  }
+  .lvl-ceo{ color:var(--ceo); background:var(--ceo-soft); }
+  .lvl-vp{ color:var(--vp); background:var(--vp-soft); }
+  .lvl-mgr{ color:var(--mgr); background:var(--mgr-soft); }
+  .lvl-spec{ color:var(--spec); background:var(--spec-soft); }
+
+  .node-role{ font-size:11.5px; color:var(--text-muted); line-height:1.4; margin:0; }
+  .node-foot{ display:flex; align-items:center; justify-content:space-between; margin-top:9px; gap:6px; }
+  .reports{ font-family:"IBM Plex Mono",monospace; font-size:9.5px; color:var(--text-faint); }
+  .flow-chip{
+    font-family:"IBM Plex Mono",monospace; font-size:10px; font-weight:600; color:#fff; background:var(--accent);
+    width:17px; height:17px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; flex:none;
+  }
+  .flow-chip.fb{ background:var(--text-faint); }
+
+  /* subtrees */
+  ul.branch li > ul.branch{ padding-top:28px; }
+
+  /* independent-of-tree note nodes (Sentinel/Guardian watch everything) */
+  .aside-row{ display:flex; flex-wrap:wrap; gap:14px; margin-top:8px; }
+
+  section{ margin-top:44px; }
+  .section-head{ display:flex; align-items:baseline; gap:12px; margin-bottom:6px; }
+  .section-head h2{ font-size:18px; margin:0; font-weight:600; }
+  .section-num{ font-family:"IBM Plex Mono",monospace; color:var(--text-faint); font-size:13px; }
+  .section-sub{ color:var(--text-muted); font-size:13px; margin:0 0 18px; max-width:74ch; }
+
+  .grid3{ display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); }
+  .card{
+    background:var(--surface); border:1px solid var(--border); border-radius:11px;
+    padding:14px 15px; box-shadow:var(--shadow);
+  }
+  .card .node-top{ margin-bottom:6px; }
+  .card p{ font-size:12px; color:var(--text-muted); margin:0; line-height:1.5; }
+
+  footer{ margin-top:52px; padding-top:16px; border-top:1px solid var(--border); font-size:11.5px; color:var(--text-faint); font-family:"IBM Plex Mono",monospace; }
+
+  @media (max-width:640px){
+    .node{ width:168px; }
+  }
+</style>
+
+<div class="wrap">
+  <header>
+    <p class="eyebrow">openclaw · org tree</p>
+    <h1>Every agent, who they report to, what they're for</h1>
+    <p>Pulled straight from each agent's own <code class="mono">name</code> / <code class="mono">role</code> / <code class="mono">reports_to</code> fields in the registry — this is the literal reporting structure, not an approximation. Numbered circles show where a node sits in the actual trade-decision flow; nodes without one never touch a trade directly.</p>
+    <div class="keybar">
+      <div class="grp"><b>Level</b>
+        <span class="lvl-dot"><span class="dot" style="background:var(--ceo)"></span>CEO</span>
+        <span class="lvl-dot"><span class="dot" style="background:var(--vp)"></span>VP</span>
+        <span class="lvl-dot"><span class="dot" style="background:var(--mgr)"></span>Manager</span>
+        <span class="lvl-dot"><span class="dot" style="background:var(--spec)"></span>Specialist</span>
+      </div>
+      <div class="grp"><b>Flow order</b>
+        <span class="flow-chip-demo">1</span><span style="margin-right:6px">→</span><span class="flow-chip-demo">6</span> = trade pipeline stage · <span class="flow-chip-demo" style="background:var(--text-faint)">↻</span> = feedback loop
+      </div>
+    </div>
+  </header>
+
+  <section style="margin-top:8px">
+    <div class="tree-scroll">
+      <div class="tree">
+        <ul class="branch root">
+          <li>
+            <div class="node">
+              <div class="node-top"><span class="node-name">OpenClaw</span><span class="lvl-badge lvl-ceo">CEO</span></div>
+              <p class="node-role">Delegates to every agent below via the registry. Nothing runs that isn't reachable from here.</p>
+            </div>
+
+            <ul class="branch">
+              <!-- CIO branch -->
+              <li>
+                <div class="node">
+                  <div class="node-top"><span class="node-name">CIO</span><span class="lvl-badge lvl-vp">VP</span></div>
+                  <p class="node-role">Trade decisions, P&amp;L accountability. Runs the 6-gate pipeline.</p>
+                  <div class="node-foot"><span class="reports">→ CEO</span><span class="flow-chip">4</span></div>
+                </div>
+                <ul class="branch">
+                  <li>
+                    <div class="node">
+                      <div class="node-top"><span class="node-name">Research Manager</span><span class="lvl-badge lvl-mgr">Mgr</span></div>
+                      <p class="node-role">Signal generation, sector analysis, regime detection — feeds CIO.</p>
+                      <div class="node-foot"><span class="reports">→ CIO</span><span class="flow-chip">3</span></div>
+                    </div>
+                    <ul class="branch">
+                      <li>
+                        <div class="node">
+                          <div class="node-top"><span class="node-name">Equity Desk Manager</span><span class="lvl-badge lvl-mgr">Mgr</span></div>
+                          <p class="node-role">US equities — S&amp;P 500 energy &amp; AI/tech setups, dynamic screener.</p>
+                          <div class="node-foot"><span class="reports">→ Research Mgr</span><span class="flow-chip">3</span></div>
+                        </div>
+                      </li>
+                      <li>
+                        <div class="node">
+                          <div class="node-top"><span class="node-name">Macro Desk Manager</span><span class="lvl-badge lvl-mgr">Mgr</span></div>
+                          <p class="node-role">Forex, commodities, macro overlay — regime cross-reference for equities.</p>
+                          <div class="node-foot"><span class="reports">→ Research Mgr</span><span class="flow-chip">3</span></div>
+                        </div>
+                      </li>
+                    </ul>
+                  </li>
+                  <li>
+                    <div class="node">
+                      <div class="node-top"><span class="node-name">Research Signal Node</span><span class="lvl-badge lvl-spec">Spec</span></div>
+                      <p class="node-role">Ephemeral. Governed Brain reads, proposals only — no direct writes.</p>
+                      <div class="node-foot"><span class="reports">→ CIO</span><span class="flow-chip">3</span></div>
+                    </div>
+                  </li>
+                  <li>
+                    <div class="node">
+                      <div class="node-top"><span class="node-name">Execution Manager</span><span class="lvl-badge lvl-mgr">Mgr</span></div>
+                      <p class="node-role">Order placement, fill confirmation, trade logging. The only agent that touches Alpaca.</p>
+                      <div class="node-foot"><span class="reports">→ CIO</span><span class="flow-chip">6</span></div>
+                    </div>
+                  </li>
+                </ul>
+              </li>
+
+              <!-- CRO branch -->
+              <li>
+                <div class="node">
+                  <div class="node-top"><span class="node-name">CRO</span><span class="lvl-badge lvl-vp">VP</span></div>
+                  <p class="node-role">Chief Risk Officer. Deterministic checks — zero LLM cost, Constitution Article III.</p>
+                  <div class="node-foot"><span class="reports">→ CEO</span><span class="flow-chip">5</span></div>
+                </div>
+                <ul class="branch">
+                  <li>
+                    <div class="node">
+                      <div class="node-top"><span class="node-name">Portfolio Risk Mgr</span><span class="lvl-badge lvl-mgr">Mgr</span></div>
+                      <p class="node-role">Position sizing, exposure limits. Hard cap: 2% equity/trade, 10 open positions max.</p>
+                      <div class="node-foot"><span class="reports">→ CRO</span><span class="flow-chip">5</span></div>
+                    </div>
+                  </li>
+                  <li>
+                    <div class="node">
+                      <div class="node-top"><span class="node-name">Trade Compliance Mgr</span><span class="lvl-badge lvl-mgr">Mgr</span></div>
+                      <p class="node-role">Timing &amp; order-validity rules, go-live gate. Pure enforcement, no tools.</p>
+                      <div class="node-foot"><span class="reports">→ CRO</span><span class="flow-chip">5</span></div>
+                    </div>
+                  </li>
+                  <li>
+                    <div class="node">
+                      <div class="node-top"><span class="node-name">Drawdown Monitor</span><span class="lvl-badge lvl-mgr">Mgr</span></div>
+                      <p class="node-role">Real-time equity-curve monitoring, drawdown alerting from peak equity.</p>
+                      <div class="node-foot"><span class="reports">→ CRO</span><span class="flow-chip">5</span></div>
+                    </div>
+                  </li>
+                </ul>
+              </li>
+
+              <!-- CTO branch -->
+              <li>
+                <div class="node">
+                  <div class="node-top"><span class="node-name">CTO</span><span class="lvl-badge lvl-vp">VP</span></div>
+                  <p class="node-role">Codebase, infrastructure, cost governance, skill proposals.</p>
+                  <div class="node-foot"><span class="reports">→ CEO</span><span style="width:17px"></span></div>
+                </div>
+                <ul class="branch">
+                  <li>
+                    <div class="node">
+                      <div class="node-top"><span class="node-name">Systems Health Mgr</span><span class="lvl-badge lvl-mgr">Mgr</span></div>
+                      <p class="node-role">API uptime, Railway health, endpoint latency.</p>
+                      <div class="node-foot"><span class="reports">→ CTO</span><span style="width:17px"></span></div>
+                    </div>
+                  </li>
+                  <li>
+                    <div class="node">
+                      <div class="node-top"><span class="node-name">Code Quality Mgr</span><span class="lvl-badge lvl-mgr">Mgr</span></div>
+                      <p class="node-role">Static analysis, ruff linting. Proposes fixes — never auto-applies to .py.</p>
+                      <div class="node-foot"><span class="reports">→ CTO</span><span style="width:17px"></span></div>
+                    </div>
+                  </li>
+                </ul>
+              </li>
+
+              <!-- COO branch -->
+              <li>
+                <div class="node">
+                  <div class="node-top"><span class="node-name">COO</span><span class="lvl-badge lvl-vp">VP</span></div>
+                  <p class="node-role">Reporting, memory, the learning loop.</p>
+                  <div class="node-foot"><span class="reports">→ CEO</span><span style="width:17px"></span></div>
+                </div>
+                <ul class="branch">
+                  <li>
+                    <div class="node">
+                      <div class="node-top"><span class="node-name">Memory Manager</span><span class="lvl-badge lvl-mgr">Mgr</span></div>
+                      <p class="node-role">Owns MEMORY.md, enforces protected sections, post-trade pattern encoding.</p>
+                      <div class="node-foot"><span class="reports">→ COO</span><span style="width:17px"></span></div>
+                    </div>
+                  </li>
+                  <li>
+                    <div class="node">
+                      <div class="node-top"><span class="node-name">Performance Analyst</span><span class="lvl-badge lvl-mgr">Mgr</span></div>
+                      <p class="node-role">P&amp;L, Sharpe, win rates, R-multiples, go-live gate tracking.</p>
+                      <div class="node-foot"><span class="reports">→ COO</span><span style="width:17px"></span></div>
+                    </div>
+                  </li>
+                  <li>
+                    <div class="node">
+                      <div class="node-top"><span class="node-name">Performance Scorer</span><span class="lvl-badge lvl-spec">Spec</span></div>
+                      <p class="node-role">Scores trade outcomes, writes structured lessons to MEMORY.md.</p>
+                      <div class="node-foot"><span class="reports">→ COO</span><span class="flow-chip fb">↻</span></div>
+                    </div>
+                  </li>
+                </ul>
+              </li>
+
+              <!-- Sentinel -->
+              <li>
+                <div class="node">
+                  <div class="node-top"><span class="node-name">Sentinel</span><span class="lvl-badge lvl-vp">VP</span></div>
+                  <p class="node-role">Meta-agent — hallucination detection, agent health, auto-recovery. Watches every branch above.</p>
+                  <div class="node-foot"><span class="reports">→ CEO</span><span style="width:17px"></span></div>
+                </div>
+              </li>
+
+              <!-- OODA-Orient -->
+              <li>
+                <div class="node">
+                  <div class="node-top"><span class="node-name">OODA-Orient</span><span class="lvl-badge lvl-spec">Spec</span></div>
+                  <p class="node-role">Market regime analyst. Reads the zero-LLM Observe scan, decides if anything needs CIO's attention.</p>
+                  <div class="node-foot"><span class="reports">→ CEO</span><span class="flow-chip">2</span></div>
+                </div>
+              </li>
+            </ul>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head"><span class="section-num">·</span><h2>Outside the org chart</h2></div>
+    <p class="section-sub">These don't hold a registry seat, so they can't appear in the tree above — but they're load-bearing parts of the same flow.</p>
+    <div class="grid3">
+      <div class="card">
+        <div class="node-top"><span class="node-name">Guardian</span><span class="lvl-badge lvl-vp">VP</span></div>
+        <p>Reports to <b>Evan directly</b> — not the CEO. System health, constitutional enforcement, continuous learning, on its own tiered schedule (10min / 60min / daily / weekly).</p>
+      </div>
+      <div class="card">
+        <div class="node-top"><span class="node-name">OODA-Observe</span><span class="lvl-badge lvl-spec" style="background:var(--surface-2);color:var(--text-faint)">n/a</span></div>
+        <p>Not a registered agent — a zero-LLM scanner function inside <code class="mono" style="font-size:11px">ooda.py</code>. Flow stage <b>1</b>: feeds OODA-Orient every 20 minutes.</p>
+      </div>
+      <div class="card">
+        <div class="node-top"><span class="node-name">trend_live</span><span class="lvl-badge lvl-spec" style="background:var(--surface-2);color:var(--text-faint)">n/a</span></div>
+        <p>Not a registered agent — a rule-based strategy module (backtested TSMOM). Flow stage <b>3</b>: routes into CIO exactly like any other signal source.</p>
+      </div>
+    </div>
+  </section>
+
+  <footer>Source: role / reports_to / level fields on each BaseAgent subclass, openclaw/agents/registry.py · mapped 2026-09-18</footer>
+</div>

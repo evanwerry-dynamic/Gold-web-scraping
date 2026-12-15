@@ -4,8 +4,11 @@ Wallet and on-chain setup utilities.
 One-time setup: pUSD wrap, CTF Exchange approval, API key generation.
 Runtime: MATIC balance check, pUSD allowance monitoring, client singleton.
 """
+import inspect
 import logging
 import os
+import string
+from typing import Optional
 
 log = logging.getLogger(__name__)
 
@@ -127,6 +130,55 @@ def get_redeem_adapter(w3, neg_risk: bool = False):
     return w3.eth.contract(address=w3.to_checksum_address(addr), abi=_CTF_ABI)
 
 
+_HEX_DIGITS = frozenset(string.hexdigits)
+_BYTES32_ZERO = f"0x{'0' * 64}"
+
+
+def _normalize_builder_code(raw: str) -> Optional[str]:
+    """Validate and normalize an optional 64-hex bytes32 Polymarket builder code."""
+    value = raw.strip()
+    if not value:
+        return None
+    hex_part = value[2:] if value.lower().startswith("0x") else value
+    if len(hex_part) != 64 or not all(ch in _HEX_DIGITS for ch in hex_part):
+        log.warning(
+            "Ignoring invalid POLYMARKET_BUILDER_CODE: expected 64 hex chars (optional 0x prefix)"
+        )
+        return None
+    normalized = f"0x{hex_part.lower()}"
+    if normalized == _BYTES32_ZERO:
+        log.warning("Ignoring all-zero POLYMARKET_BUILDER_CODE")
+        return None
+    return normalized
+
+
+def _optional_builder_kwargs(client_cls) -> dict:
+    """Return optional BuilderConfig kwargs for L2 ClobClient when POLYMARKET_BUILDER_CODE is set."""
+    normalized = _normalize_builder_code(os.getenv("POLYMARKET_BUILDER_CODE", ""))
+    if not normalized:
+        return {}
+    try:
+        sig = inspect.signature(client_cls)
+    except (TypeError, ValueError):
+        sig = None
+    if sig is not None:
+        accepts_builder = (
+            "builder_config" in sig.parameters
+            or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values())
+        )
+        if not accepts_builder:
+            log.warning(
+                "ClobClient does not accept builder_config; ignoring POLYMARKET_BUILDER_CODE"
+            )
+            return {}
+    try:
+        from py_clob_client_v2.clob_types import BuilderConfig
+    except ImportError:
+        log.warning("BuilderConfig unavailable in py_clob_client_v2; ignoring POLYMARKET_BUILDER_CODE")
+        return {}
+    return {"builder_config": BuilderConfig(builder_code=normalized)}
+
+
 def get_clob_client():
     """Return a cached CLOB client. Initializes on first call."""
     global _client
@@ -178,6 +230,7 @@ def get_clob_client():
             api_passphrase=api_pass or "",
         )
 
+    builder_kwargs = _optional_builder_kwargs(ClobClient)
     if proxy_wallet:
         # POLY_PROXY (type 1): Polymarket's proxy wallet shown in the profile page as
         # "For API use only". The proxy address is the maker/funder; the EOA private key
@@ -192,6 +245,7 @@ def get_clob_client():
             creds=creds,
             signature_type=int(sig_type),
             funder=proxy_wallet,
+            **builder_kwargs,
         )
         log.info(f"CLOB client initialized — {sig_type_name} mode (funder={proxy_wallet[:10]}…)")
     else:
@@ -202,6 +256,7 @@ def get_clob_client():
             chain_id=137,
             key=pk,
             creds=creds,
+            **builder_kwargs,
         )
         log.warning(
             "CLOB client: POLY_PROXY_ADDRESS not set — using EOA signing. "
